@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { User } from "../auth";
 import StateView from "../components/StateView";
 import { useHabits } from "../hooks/useHabits";
+import LocationScreen from "../location/LocationScreen";
 import SensorScreen from "../sensor/SensorScreen";
 import TodoScreen from "../todos/TodoScreen";
 import { C, MIN_TOUCH, bayangan } from "../theme";
@@ -33,6 +34,7 @@ const NAV: NavItem[] = [
   },
   { label: "Statistik", icon: "stats-chart-outline", iconAktif: "stats-chart" },
   { label: "Sensor", icon: "pulse-outline", iconAktif: "pulse" }, // week 7
+  { label: "Lokasi", icon: "location-outline", iconAktif: "location" }, // week 10
   { label: "Todo", icon: "list-outline", iconAktif: "list" }, // week 9
   { label: "Profil", icon: "person-outline", iconAktif: "person" },
 ];
@@ -126,7 +128,7 @@ export default function HomeScreen({ user, onLogout }: Props) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          tab === "Sensor" || tab === "Todo" ? undefined : (
+          tab === "Sensor" || tab === "Todo" || tab === "Lokasi" ? undefined : (
             <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
@@ -159,6 +161,16 @@ export default function HomeScreen({ user, onLogout }: Props) {
             ]}
           >
             <TodoScreen fs={fs} />
+          </View>
+        ) : tab === "Lokasi" ? (
+          // WEEK 10: GPS, peta, reverse geocoding, dan geofence foreground.
+          <View
+            style={[
+              styles.content,
+              { width: lebarKonten, paddingHorizontal: pad },
+            ]}
+          >
+            <LocationScreen fs={fs} />
           </View>
         ) : tab === "Profil" ? (
           <View

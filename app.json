@@ -31,7 +31,14 @@
         {
           "motionPermission": "HabitStreak memakai sensor gerak untuk membaca pergerakan perangkat dan mendeteksi goyangan."
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan HabitStreak mengakses lokasi saat aplikasi digunakan untuk menampilkan posisi, alamat, dan mendeteksi Zona Rutinitas."
+        }
+      ],
+      "expo-maps"
     ]
   }
 }
