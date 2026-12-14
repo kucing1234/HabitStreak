@@ -4,6 +4,8 @@ import { ActivityIndicator, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { setUnauthorizedHandler } from "./src/api/client";
 import { User, getSession, logout } from "./src/auth";
+import { useNotifications } from "./src/hooks/useNotifications";
+import { usePushRegistration } from "./src/hooks/usePushRegistration";
 import HomeScreen from "./src/screens/HomeScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
@@ -15,6 +17,11 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null); // authentication state
   const [siap, setSiap] = useState(false);
   const [layar, setLayar] = useState<Layar>("login");
+
+  // WEEK 11 / TASK 03: tangani tap notifikasi -> intent navigasi (deep link).
+  const { intent, clearIntent } = useNotifications();
+  // WEEK 11 / TASK 01: daftarkan perangkat + kirim token ke backend saat login.
+  const push = usePushRegistration(!!user);
 
   const keluar = useCallback(async () => {
     await logout(); // hapus token + session dari secure storage
@@ -60,7 +67,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       {user ? (
-        <HomeScreen user={user} onLogout={keluar} />
+        <HomeScreen
+          user={user}
+          onLogout={keluar}
+          push={push}
+          navIntent={intent}
+          onNavIntent={clearIntent}
+        />
       ) : layar === "login" ? (
         <LoginScreen
           onLogin={setUser}

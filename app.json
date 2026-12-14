@@ -18,14 +18,17 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.VIBRATE"
-      ]
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "package": "com.hafidzru.HabitStreak"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
+      "expo-status-bar", 
       [
         "expo-sensors",
         {
@@ -38,7 +41,21 @@
           "locationWhenInUsePermission": "Izinkan HabitStreak mengakses lokasi saat aplikasi digunakan untuk menampilkan posisi, alamat, dan mendeteksi Zona Rutinitas."
         }
       ],
-      "expo-maps"
-    ]
+      "expo-maps",
+      [
+        "expo-notifications",
+        {
+          "color": "#4f46e5",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "extra": {
+      "mapsAndroidConfigured": false,
+      "eas": {
+        "projectId": "e1aca47b-5fd9-4249-be17-e3fc196928e6"
+      }
+    },
+    "owner": "hafidzru"
   }
 }

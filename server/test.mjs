@@ -20,7 +20,7 @@ const cek = (nama, kondisi, detail = "") => {
 
 async function jalankan(opsi, fn) {
   // usersFile: null -> user hanya di memori, file users.json tidak tersentuh
-  const server = createApp({ secret: SECRET, usersFile: null, ...opsi });
+  const server = createApp({ secret: SECRET, usersFile: null, tokensFile: null, ...opsi });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const req = async (path, { method = "GET", body, token } = {}) => {
@@ -139,6 +139,39 @@ await jalankan({ debugDelayMs: 300 }, async (req) => {
   const r = await req("/habits", { token });
   const lama = Date.now() - mulai;
   cek("DEBUG_DELAY_MS=300 -> dibalas setelah >= 300 ms", r.status === 200 && lama >= 290, `(status ${r.status}, ${lama} ms)`);
+});
+
+// ---- Sprint 09 (week 11): registrasi push token & pengiriman notifikasi ----
+await jalankan({}, async (req) => {
+  console.log("\nPUSH NOTIFICATION — registrasi perangkat (Task 01)");
+  let r = await req("/notifications/register", { method: "POST", body: { token: "x" } });
+  cek("tanpa token (auth) -> 401", r.status === 401, `(dapat ${r.status})`);
+
+  await req("/register", { method: "POST", body: { name: "Nina", email: "nina@mail.com", password: "rahasia123" } });
+  const login = await req("/login", { method: "POST", body: { email: "nina@mail.com", password: "rahasia123" } });
+  const token = login.data.access_token;
+
+  r = await req("/notifications/register", { method: "POST", token, body: { token: "bukan-token" } });
+  cek("token Expo tidak valid -> 400", r.status === 400, `(dapat ${r.status})`);
+
+  r = await req("/notifications/register", { method: "POST", token, body: { token: "ExponentPushToken[tes123]", platform: "android" } });
+  cek("register token valid -> 200 ok", r.status === 200 && r.data?.ok === true, `(dapat ${r.status})`);
+
+  r = await req("/notifications/register", { method: "POST", token, body: { token: "ExponentPushToken[tes123]" } });
+  cek("register ulang token sama -> tidak duplikat (tokens tetap 1)", r.data?.tokens === 1, `(tokens ${r.data?.tokens})`);
+
+  r = await req("/notifications/tokens", { token });
+  cek("GET /notifications/tokens -> berisi 1 token", Array.isArray(r.data?.tokens) && r.data.tokens.length === 1, `(dapat ${JSON.stringify(r.data)})`);
+
+  console.log("\nPUSH NOTIFICATION — pengiriman (Task 02)");
+  r = await req("/notifications/send", { method: "POST", token, body: { title: "", body: "x" } });
+  cek("title/body kosong -> 400", r.status === 400, `(dapat ${r.status})`);
+
+  // User tanpa token terdaftar -> tidak menyentuh jaringan (NO_TOKEN)
+  await req("/register", { method: "POST", body: { name: "Ono", email: "ono@mail.com", password: "rahasia123" } });
+  const login2 = await req("/login", { method: "POST", body: { email: "ono@mail.com", password: "rahasia123" } });
+  r = await req("/notifications/send", { method: "POST", token: login2.data.access_token, body: { title: "Halo", body: "Pesan" } });
+  cek("user tanpa token -> sent 0 + note NO_TOKEN", r.status === 200 && r.data?.sent === 0 && r.data?.note === "NO_TOKEN", `(dapat ${JSON.stringify(r.data)})`);
 });
 
 console.log(`\n${lulus} lulus, ${gagal} gagal`);

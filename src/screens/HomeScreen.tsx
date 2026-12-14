@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
@@ -16,8 +16,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { User } from "../auth";
 import StateView from "../components/StateView";
 import { useHabits } from "../hooks/useHabits";
+import { PushActions } from "../hooks/usePushRegistration";
 import LocationScreen from "../location/LocationScreen";
+import NotificationsScreen from "../notifications/NotificationsScreen";
 import SensorScreen from "../sensor/SensorScreen";
+import { NotificationTarget } from "../services/notificationLink";
 import TodoScreen from "../todos/TodoScreen";
 import { C, MIN_TOUCH, bayangan } from "../theme";
 
@@ -36,12 +39,28 @@ const NAV: NavItem[] = [
   { label: "Sensor", icon: "pulse-outline", iconAktif: "pulse" }, // week 7
   { label: "Lokasi", icon: "location-outline", iconAktif: "location" }, // week 10
   { label: "Todo", icon: "list-outline", iconAktif: "list" }, // week 9
+  { label: "Notifikasi", icon: "notifications-outline", iconAktif: "notifications" }, // week 11
   { label: "Profil", icon: "person-outline", iconAktif: "person" },
 ];
 
-type Props = { user: User; onLogout: () => void };
+type Props = {
+  user: User;
+  onLogout: () => void;
+  /** State registrasi push (week 11) — dipakai tab Notifikasi. */
+  push?: PushActions;
+  /** Tujuan navigasi dari notifikasi yang ditekan (deep linking). */
+  navIntent?: NotificationTarget | null;
+  /** Dipanggil setelah navIntent diproses. */
+  onNavIntent?: () => void;
+};
 
-export default function HomeScreen({ user, onLogout }: Props) {
+export default function HomeScreen({
+  user,
+  onLogout,
+  push,
+  navIntent,
+  onNavIntent,
+}: Props) {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const isSmall = width < 360;
@@ -59,6 +78,19 @@ export default function HomeScreen({ user, onLogout }: Props) {
 
   const [selesai, setSelesai] = useState<string[]>([]);
   const [tab, setTab] = useState("Beranda");
+  const [sorot, setSorot] = useState<string | null>(null); // habit yang disorot
+
+  // WEEK 11 / TASK 03: notifikasi ditekan -> pindah ke tab tujuan (deep link).
+  useEffect(() => {
+    if (!navIntent) return;
+    // Dijadwalkan agar setState tidak sinkron di body effect.
+    const id = setTimeout(() => {
+      setTab(navIntent.tab);
+      setSorot(navIntent.habitId ?? null);
+      onNavIntent?.();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [navIntent, onNavIntent]);
 
   // Data kebiasaan diambil dari REST API (bukan data statis lagi)
   const { habits, loading, mencobaLagi, refreshing, masalah, muatUlang, refresh } =
@@ -171,6 +203,16 @@ export default function HomeScreen({ user, onLogout }: Props) {
             ]}
           >
             <LocationScreen fs={fs} />
+          </View>
+        ) : tab === "Notifikasi" && push ? (
+          // WEEK 11: registrasi perangkat + Expo Push Token + uji kirim.
+          <View
+            style={[
+              styles.content,
+              { width: lebarKonten, paddingHorizontal: pad },
+            ]}
+          >
+            <NotificationsScreen fs={fs} push={push} onKembali={() => setTab("Beranda")} />
           </View>
         ) : tab === "Profil" ? (
           <View
@@ -377,8 +419,12 @@ export default function HomeScreen({ user, onLogout }: Props) {
                       styles.item,
                       { flexBasis: isWide ? "48%" : "100%" },
                       done && styles.itemSelesai,
+                      sorot === h.id && styles.itemSorot,
                     ]}
-                    onPress={() => toggleHabit(h.id)}
+                    onPress={() => {
+                      setSorot(null);
+                      toggleHabit(h.id);
+                    }}
                   >
                     <View
                       style={[styles.ikonBulat, { backgroundColor: h.latar }]}
@@ -561,6 +607,7 @@ const styles = StyleSheet.create({
     ...bayangan,
   },
   itemSelesai: { backgroundColor: C.hijauMuda, borderColor: C.hijau },
+  itemSorot: { borderColor: C.primer, backgroundColor: C.primerMuda },
   ikonBulat: {
     width: 46,
     height: 46,

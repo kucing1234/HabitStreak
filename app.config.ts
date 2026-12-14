@@ -2,6 +2,10 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
+  // EAS project ID untuk Push Notification (Expo Push Token).
+  // Diisi lewat env EXPO_PUBLIC_EAS_PROJECT_ID, atau otomatis setelah `eas init`
+  // (yang menulisnya ke app.json -> extra.eas.projectId).
+  const easProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID?.trim();
 
   return {
     ...config,
@@ -28,6 +32,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     extra: {
       ...config.extra,
       mapsAndroidConfigured: Boolean(googleMapsApiKey),
+      ...(easProjectId
+        ? { eas: { ...(config.extra?.eas as object), projectId: easProjectId } }
+        : {}),
     },
   };
 };

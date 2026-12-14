@@ -8,6 +8,11 @@
 //   GET  /habits     Authorization: Bearer <token> -> [ ...habit ]         (PROTECTED)
 //   GET  /health                                -> { ok: true }            (publik)
 //
+// SPRINT 09 (week 11) — Push Notification (PROTECTED, Bearer token):
+//   POST /notifications/register { token, platform }            -> { ok, tokens }
+//   POST /notifications/send     { title, body, data }          -> { sent, failed, tickets }
+//   GET  /notifications/tokens                                  -> { tokens: [ ... ] }
+//
 // access_token adalah JWT (HS256): header.payload.signature.
 // Server memvalidasi signature + masa berlaku (exp) di SETIAP request ke
 // endpoint yang dilindungi. Token tanpa/salah/kedaluwarsa -> 401.
@@ -28,10 +33,14 @@ import { fileURLToPath } from "node:url";
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const HABITS_FILE = path.join(DIR, "..", "api", "habits.json");
 const USERS_FILE = path.join(DIR, "users.json");
+const TOKENS_FILE = path.join(DIR, "pushtokens.json");
 const DEV_SECRET = "dev-only-secret-ganti-lewat-JWT_SECRET";
 const TOKEN_TTL_SECONDS = 60 * 60; // token berlaku 1 jam
 const MAX_BODY_BYTES = 10 * 1024;
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
+// Format Expo Push Token, mis. "ExponentPushToken[xxxxxxxx]" / "ExpoPushToken[...]".
+const EXPO_TOKEN_RE = /^Expo(nent)?PushToken\[[^\]]+\]$/;
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 /* ---------------------------- JWT (HS256) ---------------------------- */
 
@@ -113,6 +122,36 @@ function createUserStore(file) {
   };
 }
 
+/* ------------------------------ Push token store ------------------------------ */
+
+/**
+ * Simpan Expo Push Token per user (identitas unik perangkat) agar notifikasi
+ * dapat dikirim ke perangkat yang tepat: { [userId]: string[] }.
+ */
+export function createTokenStore(file) {
+  let data = {};
+  if (file && fs.existsSync(file)) {
+    try {
+      data = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      data = {};
+    }
+  }
+  const save = () => file && fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  return {
+    list: (userId) => data[userId] ?? [],
+    add(userId, token, platform) {
+      const arr = data[userId] ?? (data[userId] = []);
+      const ada = arr.some((t) => t.token === token);
+      if (!ada) {
+        arr.push({ token, platform: platform ?? null, at: Date.now() });
+        save();
+      }
+      return arr.length;
+    },
+  };
+}
+
 /* -------------------------------- HTTP -------------------------------- */
 
 const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email });
@@ -161,12 +200,14 @@ function readJson(req) {
 export function createApp({
   secret = process.env.JWT_SECRET ?? DEV_SECRET,
   usersFile = USERS_FILE,
+  tokensFile = TOKENS_FILE,
   ttlSeconds = TOKEN_TTL_SECONDS,
   debugStatus = Number(process.env.DEBUG_STATUS) || 0,
   debugDelayMs = Number(process.env.DEBUG_DELAY_MS) || 0,
   log = false,
 } = {}) {
   const store = createUserStore(usersFile);
+  const tokens = createTokenStore(tokensFile);
 
   const issueToken = (user) =>
     signJwt(
@@ -261,6 +302,79 @@ export function createApp({
           return send(res, debugStatus, { error: "DEBUG_SIMULATION" });
 
         return send(res, 200, JSON.parse(fs.readFileSync(HABITS_FILE, "utf8")));
+      }
+
+      // ---------- PROTECTED (week 11): push notification ----------
+      if (req.method === "POST" && pathname === "/notifications/register") {
+        const user = authenticate(req);
+        if (!user) return unauthorized(res);
+        const { token, platform } = await readJson(req);
+        if (typeof token !== "string" || !EXPO_TOKEN_RE.test(token))
+          return send(res, 400, { error: "INVALID_TOKEN" });
+        const jumlah = tokens.add(
+          user.id,
+          token,
+          typeof platform === "string" ? platform : null,
+        );
+        return send(res, 200, { ok: true, tokens: jumlah });
+      }
+
+      if (req.method === "GET" && pathname === "/notifications/tokens") {
+        const user = authenticate(req);
+        if (!user) return unauthorized(res);
+        return send(res, 200, { tokens: tokens.list(user.id) });
+      }
+
+      if (req.method === "POST" && pathname === "/notifications/send") {
+        const user = authenticate(req);
+        if (!user) return unauthorized(res);
+        const { title, body, data } = await readJson(req);
+        const judul = typeof title === "string" ? title.trim() : "";
+        const isi = typeof body === "string" ? body.trim() : "";
+        if (!judul || judul.length > 200 || !isi || isi.length > 500)
+          return send(res, 400, { error: "INVALID_INPUT" });
+        const payload =
+          typeof data === "object" && data !== null && !Array.isArray(data)
+            ? data
+            : {};
+
+        const daftar = tokens.list(user.id).map((t) => t.token);
+        if (daftar.length === 0)
+          return send(res, 200, {
+            sent: 0,
+            failed: 0,
+            tickets: [],
+            note: "NO_TOKEN",
+          });
+
+        // Kirim lewat Expo Push Service (Expo Push Token).
+        const messages = daftar.map((to) => ({
+          to,
+          title: judul,
+          body: isi,
+          data: payload,
+          sound: "default",
+        }));
+        try {
+          const r = await fetch(EXPO_PUSH_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(messages),
+          });
+          const hasil = await r.json().catch(() => null);
+          const tickets = Array.isArray(hasil?.data)
+            ? hasil.data
+            : hasil?.data
+              ? [hasil.data]
+              : [];
+          const failed = tickets.filter((x) => x?.status === "error").length;
+          return send(res, 200, { sent: tickets.length - failed, failed, tickets });
+        } catch {
+          return send(res, 502, { error: "PUSH_SERVICE_UNREACHABLE" });
+        }
       }
 
       return send(res, 404, { error: "NOT_FOUND" });
