@@ -18,7 +18,9 @@ export async function simpanPushToken(
 export type SendResponse = {
   sent: number;
   failed: number;
-  tickets?: unknown;
+  errors?: string[];
+  note?: "NO_TOKEN";
+  ticketIds?: string[];
 };
 
 /** Minta server mengirim notifikasi (title/body/data) ke token pengguna ini. */
@@ -30,5 +32,23 @@ export async function kirimNotifikasi(
   return apiFetch<SendResponse>("/notifications/send", {
     method: "POST",
     body: { title, body, data },
+  });
+}
+
+export type ReceiptResponse = {
+  receipts: {
+    id: string;
+    status: "ok" | "error" | "pending";
+    error?: string;
+  }[];
+};
+
+/** Periksa hasil pengiriman APNs/FCM setelah Expo menerima push. */
+export async function cekReceiptNotifikasi(
+  ids: string[],
+): Promise<ReceiptResponse> {
+  return apiFetch<ReceiptResponse>("/notifications/receipts", {
+    method: "POST",
+    body: { ids },
   });
 }

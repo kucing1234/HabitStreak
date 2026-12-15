@@ -24,6 +24,12 @@ export async function getStoredUser(): Promise<SessionUser | null> {
     : null;
 }
 
+export async function updateStoredUserName(nama: string) {
+  const user = await getStoredUser();
+  if (!user) return;
+  await SecureStore.setItemAsync(KEY_USER, JSON.stringify({ ...user, nama }));
+}
+
 /** Hapus token + data sesi (dipakai saat logout atau token ditolak server). */
 export async function clearSession() {
   await SecureStore.deleteItemAsync(KEY_TOKEN);

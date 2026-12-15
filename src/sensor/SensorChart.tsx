@@ -1,7 +1,8 @@
 // WEEK 7 — Task 02: grafik perubahan nilai accelerometer (X, Y, Z) real-time.
+import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Line, Polyline, Text as SvgText } from "react-native-svg";
-import { C } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import { JUMLAH_RIWAYAT, Sampel, format } from "./shake";
 
 export const WARNA_SUMBU = {
@@ -16,6 +17,8 @@ const GARIS = [-20, -10, 0, 10, 20];
 type Props = { riwayat: Sampel[]; lebar: number; tinggi?: number };
 
 export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const kiri = 30;
   const w = Math.max(lebar - kiri - 6, 40);
   const h = tinggi - 12;
@@ -50,7 +53,7 @@ export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
               x2={kiri + w}
               y1={y(g)}
               y2={y(g)}
-              stroke={g === 0 ? "#94a3b8" : C.garis}
+              stroke={g === 0 ? "#94a3b8" : colors.garis}
               strokeWidth={g === 0 ? 1.5 : 1}
             />
           ))}
@@ -60,7 +63,7 @@ export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
               x={kiri - 5}
               y={y(g) + 4}
               fontSize={10}
-              fill={C.teksLembut}
+              fill={colors.teksLembut}
               textAnchor="end"
             >
               {g}
@@ -105,8 +108,10 @@ export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: ReturnType<typeof useTemaWarna>) {
+  return StyleSheet.create({
   legenda: { flexDirection: "row", justifyContent: "center", gap: 20 },
   legendaItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendaTeks: { fontSize: 13, fontWeight: "700", color: C.teks },
-});
+  });
+}

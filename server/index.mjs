@@ -41,6 +41,7 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
 // Format Expo Push Token, mis. "ExponentPushToken[xxxxxxxx]" / "ExpoPushToken[...]".
 const EXPO_TOKEN_RE = /^Expo(nent)?PushToken\[[^\]]+\]$/;
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 
 /* ---------------------------- JWT (HS256) ---------------------------- */
 
@@ -204,6 +205,7 @@ export function createApp({
   ttlSeconds = TOKEN_TTL_SECONDS,
   debugStatus = Number(process.env.DEBUG_STATUS) || 0,
   debugDelayMs = Number(process.env.DEBUG_DELAY_MS) || 0,
+  pushFetch = fetch,
   log = false,
 } = {}) {
   const store = createUserStore(usersFile);
@@ -325,6 +327,56 @@ export function createApp({
         return send(res, 200, { tokens: tokens.list(user.id) });
       }
 
+      if (req.method === "POST" && pathname === "/notifications/receipts") {
+        const user = authenticate(req);
+        if (!user) return unauthorized(res);
+        const { ids } = await readJson(req);
+        const uniqueIds =
+          Array.isArray(ids) && ids.every((id) => typeof id === "string" && id.length > 0)
+            ? [...new Set(ids)]
+            : null;
+        if (!uniqueIds || uniqueIds.length === 0 || uniqueIds.length > 1000)
+          return send(res, 400, { error: "INVALID_RECEIPT_IDS" });
+
+        const receiptController = new AbortController();
+        const receiptTimeout = setTimeout(() => receiptController.abort(), 7000);
+        try {
+          const r = await pushFetch(EXPO_RECEIPTS_URL, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({ ids: uniqueIds }),
+            signal: receiptController.signal,
+          });
+          const hasil = await r.json().catch(() => null);
+          if (!r.ok || !hasil?.data || typeof hasil.data !== "object")
+            return send(res, 502, { error: "PUSH_RECEIPTS_UNAVAILABLE" });
+
+          const receipts = uniqueIds.map((id) => {
+            const receipt = hasil.data[id];
+            if (!receipt || (receipt.status !== "ok" && receipt.status !== "error"))
+              return { id, status: "pending" };
+            return {
+              id,
+              status: receipt.status,
+              ...(typeof receipt.details?.error === "string"
+                ? { error: receipt.details.error }
+                : {}),
+            };
+          });
+          return send(res, 200, { receipts });
+        } catch (e) {
+          if (e instanceof Error && e.name === "AbortError")
+            return send(res, 504, { error: "PUSH_RECEIPTS_TIMEOUT" });
+          console.error("Expo Push receipt request failed.", e);
+          return send(res, 502, { error: "PUSH_RECEIPTS_UNREACHABLE" });
+        } finally {
+          clearTimeout(receiptTimeout);
+        }
+      }
+
       if (req.method === "POST" && pathname === "/notifications/send") {
         const user = authenticate(req);
         if (!user) return unauthorized(res);
@@ -355,25 +407,51 @@ export function createApp({
           data: payload,
           sound: "default",
         }));
+        const pushController = new AbortController();
+        const pushTimeout = setTimeout(() => pushController.abort(), 7000);
         try {
-          const r = await fetch(EXPO_PUSH_URL, {
+          const r = await pushFetch(EXPO_PUSH_URL, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               Accept: "application/json",
             },
             body: JSON.stringify(messages),
+            signal: pushController.signal,
           });
           const hasil = await r.json().catch(() => null);
+          if (!r.ok) {
+            return send(res, 502, { error: "PUSH_SERVICE_HTTP_ERROR" });
+          }
+          if (!Array.isArray(hasil?.data)) {
+            return send(res, 502, { error: "PUSH_SERVICE_INVALID_RESPONSE" });
+          }
           const tickets = Array.isArray(hasil?.data)
             ? hasil.data
             : hasil?.data
               ? [hasil.data]
               : [];
-          const failed = tickets.filter((x) => x?.status === "error").length;
-          return send(res, 200, { sent: tickets.length - failed, failed, tickets });
-        } catch {
+          const failedTickets = tickets.filter((x) => x?.status === "error");
+          const errors = failedTickets.map((x) =>
+            typeof x?.details?.error === "string"
+              ? x.details.error
+              : "PUSH_TICKET_ERROR",
+          );
+          return send(res, 200, {
+            sent: tickets.length - failedTickets.length,
+            failed: failedTickets.length,
+            errors,
+            ticketIds: tickets
+              .filter((x) => x?.status === "ok" && typeof x.id === "string")
+              .map((x) => x.id),
+          });
+        } catch (e) {
+          if (e instanceof Error && e.name === "AbortError")
+            return send(res, 504, { error: "PUSH_SERVICE_TIMEOUT" });
+          console.error("Expo Push Service request failed.", e);
           return send(res, 502, { error: "PUSH_SERVICE_UNREACHABLE" });
+        } finally {
+          clearTimeout(pushTimeout);
         }
       }
 

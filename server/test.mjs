@@ -174,5 +174,77 @@ await jalankan({}, async (req) => {
   cek("user tanpa token -> sent 0 + note NO_TOKEN", r.status === 200 && r.data?.sent === 0 && r.data?.note === "NO_TOKEN", `(dapat ${JSON.stringify(r.data)})`);
 });
 
+await jalankan(
+  {
+    pushFetch: async (url) => {
+      if (url.endsWith("/push/send")) {
+        return {
+          ok: true,
+          json: async () => ({ data: [{ status: "ok", id: "ticket-123" }] }),
+        };
+      }
+      if (url.endsWith("/push/getReceipts")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              "ticket-123": {
+                status: "error",
+                details: { error: "InvalidCredentials" },
+              },
+            },
+          }),
+        };
+      }
+      throw new Error("Unexpected push service URL");
+    },
+  },
+  async (req) => {
+    console.log("\nPUSH NOTIFICATION — pemeriksaan receipt");
+    await req("/register", {
+      method: "POST",
+      body: { name: "Dina", email: "dina@mail.com", password: "rahasia123" },
+    });
+    const login = await req("/login", {
+      method: "POST",
+      body: { email: "dina@mail.com", password: "rahasia123" },
+    });
+    const token = login.data.access_token;
+    await req("/notifications/register", {
+      method: "POST",
+      token,
+      body: { token: "ExponentPushToken[tes456]", platform: "ios" },
+    });
+    const kirim = await req("/notifications/send", {
+      method: "POST",
+      token,
+      body: { title: "Tes", body: "Push" },
+    });
+    cek(
+      "send mengembalikan ticket ID Expo",
+      kirim.status === 200 && kirim.data?.ticketIds?.[0] === "ticket-123",
+    );
+
+    const receipt = await req("/notifications/receipts", {
+      method: "POST",
+      token,
+      body: { ids: kirim.data.ticketIds },
+    });
+    cek(
+      "receipt APNs error dikembalikan dengan kode",
+      receipt.status === 200 &&
+        receipt.data?.receipts?.[0]?.status === "error" &&
+        receipt.data?.receipts?.[0]?.error === "InvalidCredentials",
+    );
+
+    const invalid = await req("/notifications/receipts", {
+      method: "POST",
+      token,
+      body: { ids: [] },
+    });
+    cek("receipt tanpa ID ditolak -> 400", invalid.status === 400);
+  },
+);
+
 console.log(`\n${lulus} lulus, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

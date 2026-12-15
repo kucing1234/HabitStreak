@@ -7,11 +7,12 @@
 //   05 Error handling       -> try/catch + Alert (di useTodos) + StateView error
 //   06 Refresh data         -> tombol Refresh -> GET ulang
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Field from "../components/Field";
 import StateView from "../components/StateView";
-import { C, MIN_TOUCH, bayangan } from "../theme";
+import { MIN_TOUCH, bayangan } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import { useTodos } from "./useTodos";
 
 const MAX_JUDUL = 100;
@@ -25,6 +26,8 @@ export default function TodoScreen({ fs }: Props) {
   const t = useTodos();
   const [judul, setJudul] = useState("");
   const [errJudul, setErrJudul] = useState("");
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const kirim = async () => {
     const bersih = judul.trim();
@@ -69,9 +72,9 @@ export default function TodoScreen({ fs }: Props) {
           onPress={t.refresh}
         >
           {t.refreshing ? (
-            <ActivityIndicator size="small" color={C.primer} />
+            <ActivityIndicator size="small" color={colors.primer} />
           ) : (
-            <Ionicons name="refresh" size={fs(20)} color={C.primer} />
+            <Ionicons name="refresh" size={fs(20)} color={colors.primer} />
           )}
           <Text style={[styles.refreshTeks, { fontSize: fs(14) }]}>Refresh</Text>
         </Pressable>
@@ -147,12 +150,12 @@ export default function TodoScreen({ fs }: Props) {
               >
                 <View style={styles.ikonStatus}>
                   {sibuk ? (
-                    <ActivityIndicator size="small" color={C.primer} />
+                    <ActivityIndicator size="small" color={colors.primer} />
                   ) : (
                     <Ionicons
                       name={x.selesai ? "checkmark-circle" : "ellipse-outline"}
                       size={fs(28)}
-                      color={x.selesai ? C.hijau : "#94a3b8"}
+                      color={x.selesai ? colors.hijau : colors.ikonPasif}
                     />
                   )}
                 </View>
@@ -184,7 +187,8 @@ export default function TodoScreen({ fs }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: ReturnType<typeof useTemaWarna>) {
+  return StyleSheet.create({
   wadah: { paddingTop: 12, paddingBottom: 8 },
 
   baris: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -255,4 +259,5 @@ const styles = StyleSheet.create({
   chipBaruTeks: { fontSize: 11, fontWeight: "700", color: C.primer },
 
   catatan: { color: C.teksLembut, lineHeight: 18, marginTop: 16 },
-});
+  });
+}

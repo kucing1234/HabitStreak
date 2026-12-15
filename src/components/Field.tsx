@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -8,7 +8,8 @@ import {
   TextInputProps,
   View,
 } from "react-native";
-import { C, MIN_TOUCH } from "../theme";
+import { MIN_TOUCH } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 
 type Props = Omit<TextInputProps, "style" | "secureTextEntry"> & {
   label: string;
@@ -18,6 +19,8 @@ type Props = Omit<TextInputProps, "style" | "secureTextEntry"> & {
 
 export default function Field({ label, error, password, ...rest }: Props) {
   const [tampil, setTampil] = useState(false);
+  const colors = useTemaWarna();
+  const s = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={s.wrap}>
@@ -27,7 +30,7 @@ export default function Field({ label, error, password, ...rest }: Props) {
           {...rest}
           accessibilityLabel={label}
           secureTextEntry={!!password && !tampil}
-          placeholderTextColor={C.placeholder}
+          placeholderTextColor={colors.placeholder}
           style={s.input}
         />
         {password && (
@@ -42,7 +45,7 @@ export default function Field({ label, error, password, ...rest }: Props) {
             <Ionicons
               name={tampil ? "eye-off-outline" : "eye-outline"}
               size={22}
-              color={C.teksLembut}
+              color={colors.teksLembut}
             />
           </Pressable>
         )}
@@ -56,7 +59,8 @@ export default function Field({ label, error, password, ...rest }: Props) {
   );
 }
 
-const s = StyleSheet.create({
+function createStyles(C: ReturnType<typeof useTemaWarna>) {
+  return StyleSheet.create({
   wrap: { marginTop: 16 },
   label: { fontSize: 14, fontWeight: "700", color: C.teks, marginBottom: 6 },
   kotak: {
@@ -78,4 +82,5 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   error: { fontSize: 13, fontWeight: "600", color: C.merah, marginTop: 6 },
-});
+  });
+}

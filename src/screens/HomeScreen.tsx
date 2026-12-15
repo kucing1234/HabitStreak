@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Image,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -22,7 +23,8 @@ import NotificationsScreen from "../notifications/NotificationsScreen";
 import SensorScreen from "../sensor/SensorScreen";
 import { NotificationTarget } from "../services/notificationLink";
 import TodoScreen from "../todos/TodoScreen";
-import { C, MIN_TOUCH, bayangan } from "../theme";
+import { useAppStateContext } from "../state/AppContext";
+import { MIN_TOUCH, bayangan, type TemaWarna } from "../theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -79,6 +81,19 @@ export default function HomeScreen({
   const [selesai, setSelesai] = useState<string[]>([]);
   const [tab, setTab] = useState("Beranda");
   const [sorot, setSorot] = useState<string | null>(null); // habit yang disorot
+  const [namaDraft, setNamaDraft] = useState<string | null>(null);
+  const [pesanProfil, setPesanProfil] = useState("");
+  const {
+    displayName,
+    theme,
+    colors,
+    appState,
+    hydrated,
+    preferenceError,
+    updateDisplayName,
+    updateTheme,
+  } = useAppStateContext();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   // WEEK 11 / TASK 03: notifikasi ditekan -> pindah ke tab tujuan (deep link).
   useEffect(() => {
@@ -129,15 +144,23 @@ export default function HomeScreen({
       { text: "Logout", style: "destructive", onPress: onLogout },
     ]);
 
+  const simpanProfil = async () => {
+    const berhasil = await updateDisplayName(namaDraft ?? displayName);
+    setPesanProfil(
+      berhasil ? "Nama berhasil disimpan." : preferenceError ?? "Nama belum dapat disimpan.",
+    );
+    if (berhasil) setNamaDraft(null);
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar style="dark" />
+      <StatusBar style={theme === "gelap" ? "light" : "dark"} />
 
       {/* HEADER */}
       <View style={[styles.header, { paddingHorizontal: pad }]}>
         <View style={styles.headerKiri}>
           <Text style={[styles.sapaan, { fontSize: fs(13) }]}>
-            Halo, {user.nama} 👋
+            Halo, {displayName} 👋
           </Text>
           <Text
             accessibilityRole="header"
@@ -164,8 +187,8 @@ export default function HomeScreen({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
-              colors={[C.primer]}
-              tintColor={C.primer}
+              colors={[colors.primer]}
+              tintColor={colors.primer}
             />
           )
         }
@@ -223,17 +246,99 @@ export default function HomeScreen({
           >
             <View style={styles.profilKartu}>
               <View style={styles.avatar}>
-                <Ionicons name="person" size={fs(36)} color={C.primer} />
+                <Ionicons name="person" size={fs(36)} color={colors.primer} />
               </View>
               <Text
                 accessibilityRole="header"
                 style={[styles.profilNama, { fontSize: fs(20) }]}
               >
-                {user.nama}
+                {displayName}
               </Text>
               <Text style={[styles.profilEmail, { fontSize: fs(14) }]}>
                 {user.email}
               </Text>
+            </View>
+
+            <View style={styles.preferensiKartu}>
+              <Text style={[styles.preferensiJudul, { fontSize: fs(16) }]}>
+                State & preferensi
+              </Text>
+
+              <Text style={[styles.fieldLabel, { fontSize: fs(13) }]}>
+                Nama tampilan
+              </Text>
+              <TextInput
+                value={namaDraft ?? displayName}
+                onChangeText={setNamaDraft}
+                editable={hydrated}
+                maxLength={40}
+                style={[styles.fieldNama, { fontSize: fs(15) }]}
+                placeholder="Nama Anda"
+                placeholderTextColor={colors.placeholder}
+              />
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.tombolSimpan,
+                  pressed && styles.tombolSimpanDitekan,
+                ]}
+                onPress={() => void simpanProfil()}
+              >
+                <Ionicons name="save-outline" size={fs(18)} color="#ffffff" />
+                <Text style={[styles.tombolSimpanText, { fontSize: fs(14) }]}>
+                  Simpan nama
+                </Text>
+              </Pressable>
+
+              <Text style={[styles.fieldLabel, { fontSize: fs(13), marginTop: 16 }]}>
+                Tema
+              </Text>
+              <View style={styles.pilihanTema}>
+                {(["terang", "gelap"] as const).map((pilihan) => (
+                  <Pressable
+                    key={pilihan}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: theme === pilihan }}
+                    style={[
+                      styles.tombolTema,
+                      theme === pilihan && styles.tombolTemaAktif,
+                    ]}
+                    onPress={() => void updateTheme(pilihan)}
+                  >
+                    <Ionicons
+                      name={pilihan === "terang" ? "sunny-outline" : "moon-outline"}
+                      size={fs(18)}
+                      color={theme === pilihan ? "#ffffff" : colors.teksLembut}
+                    />
+                    <Text
+                      style={[
+                        styles.tombolTemaText,
+                        theme === pilihan && styles.tombolTemaTextAktif,
+                        { fontSize: fs(13) },
+                      ]}
+                    >
+                      {pilihan === "terang" ? "Terang" : "Gelap"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={styles.lifecycleRow}>
+                <Ionicons
+                  name={appState === "active" ? "radio-button-on" : "pause-circle"}
+                  size={fs(18)}
+                  color={appState === "active" ? colors.hijau : colors.teksLembut}
+                />
+                <Text style={[styles.lifecycleText, { fontSize: fs(13) }]}>
+                  App lifecycle: {appState}
+                </Text>
+              </View>
+
+              {(pesanProfil || preferenceError) ? (
+                <Text style={[styles.pesanPreferensi, { fontSize: fs(12) }]}>
+                  {pesanProfil || preferenceError}
+                </Text>
+              ) : null}
             </View>
 
             <Pressable
@@ -246,7 +351,7 @@ export default function HomeScreen({
               ]}
               onPress={konfirmasiLogout}
             >
-              <Ionicons name="log-out-outline" size={fs(20)} color={C.merah} />
+              <Ionicons name="log-out-outline" size={fs(20)} color={colors.merah} />
               <Text style={[styles.tombolLogoutText, { fontSize: fs(16) }]}>
                 Logout
               </Text>
@@ -399,7 +504,7 @@ export default function HomeScreen({
                 <Ionicons
                   name="chevron-forward"
                   size={fs(16)}
-                  color={C.primer}
+                  color={colors.primer}
                 />
               </Pressable>
               )}
@@ -453,7 +558,7 @@ export default function HomeScreen({
                     <Ionicons
                       name={done ? "checkmark-circle" : "ellipse-outline"}
                       size={fs(28)}
-                      color={done ? C.hijau : C.ikonPasif}
+                      color={done ? colors.hijau : colors.ikonPasif}
                     />
                   </Pressable>
                 );
@@ -482,7 +587,7 @@ export default function HomeScreen({
                 <Ionicons
                   name={aktif ? n.iconAktif : n.icon}
                   size={22}
-                  color={aktif ? C.primer : C.teksLembut}
+                  color={aktif ? colors.primer : colors.teksLembut}
                 />
               </View>
               <Text
@@ -502,7 +607,8 @@ export default function HomeScreen({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.latar },
 
   header: {
@@ -657,6 +763,65 @@ const styles = StyleSheet.create({
   },
   profilNama: { fontWeight: "800", color: C.teks, marginTop: 12 },
   profilEmail: { color: C.teksLembut, marginTop: 2 },
+  preferensiKartu: {
+    width: "100%",
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: C.kartu,
+    borderWidth: 1,
+    borderColor: C.garis,
+  },
+  preferensiJudul: { fontWeight: "800", color: C.teks, marginBottom: 14 },
+  fieldLabel: { color: C.teksLembut, fontWeight: "700", marginBottom: 6 },
+  fieldNama: {
+    minHeight: MIN_TOUCH,
+    borderWidth: 1,
+    borderColor: C.garis,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: C.teks,
+    backgroundColor: C.latar,
+  },
+  tombolSimpan: {
+    minHeight: MIN_TOUCH,
+    marginTop: 10,
+    borderRadius: 10,
+    backgroundColor: C.primer,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  tombolSimpanDitekan: { opacity: 0.85 },
+  tombolSimpanText: { color: "#ffffff", fontWeight: "800" },
+  pilihanTema: { flexDirection: "row", gap: 10 },
+  tombolTema: {
+    flex: 1,
+    minHeight: MIN_TOUCH,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: C.garis,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  tombolTemaAktif: { backgroundColor: C.primer, borderColor: C.primer },
+  tombolTemaText: { color: C.teksLembut, fontWeight: "700" },
+  tombolTemaTextAktif: { color: "#ffffff" },
+  lifecycleRow: {
+    minHeight: MIN_TOUCH,
+    marginTop: 14,
+    borderRadius: 10,
+    backgroundColor: C.latar,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  lifecycleText: { color: C.teksLembut, fontWeight: "700" },
+  pesanPreferensi: { color: C.teksLembut, marginTop: 8 },
   tombolLogout: {
     flexDirection: "row",
     alignItems: "center",
@@ -696,4 +861,5 @@ const styles = StyleSheet.create({
   navPilAktif: { backgroundColor: C.primerMuda },
   navLabel: { fontSize: 12, color: C.teksLembut, marginTop: 2 },
   navLabelAktif: { color: C.primer, fontWeight: "700" },
-});
+  });
+}

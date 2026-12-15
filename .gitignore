@@ -42,4 +42,5 @@ yarn-error.*
 
 # Sprint 04: data user server lokal & env
 server/users.json
+server/pushtokens.json
 .env

@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { Pressable, Platform, StyleSheet, Text, View } from "react-native";
-import { C, MIN_TOUCH, bayangan } from "../theme";
+import { MIN_TOUCH, bayangan, type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import LocationMap from "./LocationMap";
 import { RADIUS_ZONA_METERS, useLocation } from "./useLocation";
 
@@ -8,6 +10,8 @@ type Props = { fs: (n: number) => number };
 
 export default function LocationScreen({ fs }: Props) {
   const s = useLocation();
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={styles.wadah}>
@@ -26,7 +30,7 @@ export default function LocationScreen({ fs }: Props) {
       </View>
 
       <View style={styles.privasi}>
-        <Ionicons name="shield-checkmark-outline" size={18} color={C.primer} />
+        <Ionicons name="shield-checkmark-outline" size={18} color={colors.primer} />
         <Text style={[styles.privasiTeks, { fontSize: fs(12) }]}>
           Lokasi dibaca saat Anda memintanya atau memantau zona. Data lokasi tidak dikirim ke server HabitStreak.
         </Text>
@@ -161,12 +165,12 @@ export default function LocationScreen({ fs }: Props) {
               <Ionicons
                 name={s.diDalamZona ? "checkmark-circle" : "walk"}
                 size={20}
-                color={s.diDalamZona ? C.hijau : "#92400e"}
+                color={s.diDalamZona ? colors.hijau : "#92400e"}
               />
               <Text
                 style={[
                   styles.statusZonaTeks,
-                  { fontSize: fs(14), color: s.diDalamZona ? C.hijau : "#92400e" },
+                  { fontSize: fs(14), color: s.diDalamZona ? colors.hijau : "#92400e" },
                 ]}
               >
                 {s.diDalamZona ? "Anda berada di dalam zona" : "Anda berada di luar zona"}
@@ -178,7 +182,7 @@ export default function LocationScreen({ fs }: Props) {
               onPress={s.hapusZona}
               style={({ pressed }) => [styles.tombolHapus, pressed && styles.tombolHapusDitekan]}
             >
-              <Ionicons name="close-circle-outline" size={20} color={C.merah} />
+              <Ionicons name="close-circle-outline" size={20} color={colors.merah} />
               <Text style={[styles.tombolHapusTeks, { fontSize: fs(14) }]}>Hapus Zona</Text>
             </Pressable>
           </>
@@ -221,6 +225,9 @@ function Koordinat({
   nilai: string;
   fs: (n: number) => number;
 }) {
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.koordinat}>
       <Text style={[styles.koordinatLabel, { fontSize: fs(12) }]}>{label}</Text>
@@ -229,7 +236,8 @@ function Koordinat({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   wadah: { paddingTop: 16, paddingBottom: 24, gap: 14 },
   judulBaris: { flexDirection: "row", alignItems: "center", gap: 12 },
   ikonJudul: {
@@ -300,7 +308,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 12,
     borderRadius: 10,
-    backgroundColor: "#ffffff",
+    backgroundColor: C.kartu,
   },
   tombolSekunderTeks: { color: C.merah, fontWeight: "700" },
   judulKartuBaris: {
@@ -339,4 +347,5 @@ const styles = StyleSheet.create({
   },
   tombolHapusDitekan: { backgroundColor: C.merahMuda },
   tombolHapusTeks: { color: C.merah, fontWeight: "700" },
-});
+  });
+}

@@ -9,6 +9,7 @@ import { usePushRegistration } from "./src/hooks/usePushRegistration";
 import HomeScreen from "./src/screens/HomeScreen";
 import LoginScreen from "./src/screens/LoginScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
+import { AppProvider } from "./src/state/AppContext";
 import { C } from "./src/theme";
 
 type Layar = "login" | "register";
@@ -67,13 +68,15 @@ export default function App() {
   return (
     <SafeAreaProvider>
       {user ? (
-        <HomeScreen
-          user={user}
-          onLogout={keluar}
-          push={push}
-          navIntent={intent}
-          onNavIntent={clearIntent}
-        />
+        <AppProvider key={user.email} user={user}>
+          <HomeScreen
+            user={user}
+            onLogout={keluar}
+            push={push}
+            navIntent={intent}
+            onNavIntent={clearIntent}
+          />
+        </AppProvider>
       ) : layar === "login" ? (
         <LoginScreen
           onLogin={setUser}
