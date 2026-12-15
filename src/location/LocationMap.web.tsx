@@ -1,9 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { C } from "../theme";
+import { type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import type { Props } from "./LocationMap.native";
 
 export default function LocationMap({ pusat, fs }: Props) {
+  const C = useTemaWarna();
+  const styles = useMemo(() => createStyles(C), [C]);
+
   return (
     <View accessibilityRole="text" style={styles.petaInfo}>
       <Ionicons name="map-outline" size={30} color={C.primer} />
@@ -16,7 +21,8 @@ export default function LocationMap({ pusat, fs }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   petaInfo: {
     minHeight: 120,
     alignItems: "center",
@@ -27,4 +33,5 @@ const styles = StyleSheet.create({
     backgroundColor: C.primerMuda,
   },
   petaInfoTeks: { color: C.teksLembut, textAlign: "center", lineHeight: 19 },
-});
+  });
+}

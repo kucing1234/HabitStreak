@@ -4,7 +4,7 @@
 //   Task 03: payload uji memakai { screen, id } agar tap membuka tab tujuan.
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,8 +13,13 @@ import {
   View,
 } from "react-native";
 import { PushActions, PushState } from "../hooks/usePushRegistration";
-import { kirimNotifikasi } from "../services/pushTokenApi";
-import { C, MIN_TOUCH, bayangan } from "../theme";
+import { ApiError } from "../api/client";
+import {
+  cekReceiptNotifikasi,
+  kirimNotifikasi,
+} from "../services/pushTokenApi";
+import { MIN_TOUCH, bayangan, type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 
 type Props = {
   fs: (n: number) => number;
@@ -25,7 +30,11 @@ type Props = {
 export default function NotificationsScreen({ fs, push, onKembali }: Props) {
   const [salin, setSalin] = useState(false);
   const [kirim, setKirim] = useState<"idle" | "mengirim">("idle");
+  const [cekReceipt, setCekReceipt] = useState(false);
   const [hasil, setHasil] = useState<string>("");
+  const [ticketIds, setTicketIds] = useState<string[]>([]);
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const salinToken = async () => {
     if (!push.token) return;
@@ -37,6 +46,7 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
   const kirimUji = async () => {
     setKirim("mengirim");
     setHasil("");
+    setTicketIds([]);
     try {
       // Payload demo: buka tab "Kebiasaan" dan sorot habit id "2".
       const r = await kirimNotifikasi(
@@ -44,13 +54,63 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
         "Waktunya menyelesaikan kebiasaanmu hari ini.",
         { screen: "habit", id: "2" },
       );
-      setHasil(
-        `Terkirim ke ${r.sent} perangkat${r.failed ? `, gagal ${r.failed}` : ""}.`,
-      );
-    } catch {
-      setHasil("Gagal mengirim. Pastikan server berjalan & token tersimpan.");
+      setTicketIds(r.ticketIds ?? []);
+      if (r.note === "NO_TOKEN") {
+        setHasil("Server tidak menemukan token perangkat untuk akun ini.");
+      } else if (r.failed > 0) {
+        setHasil(
+          `Expo menolak ${r.failed} pengiriman${r.errors?.length ? `: ${r.errors.join(", ")}` : "."}`,
+        );
+      } else if (r.sent === 0) {
+        setHasil("Expo Push Service tidak mengonfirmasi pengiriman.");
+      } else {
+        setHasil(`Permintaan diterima Expo untuk ${r.sent} perangkat.`);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 504) {
+        setHasil("Waktu tunggu ke Expo Push Service habis. Periksa koneksi internet server.");
+      } else if (e instanceof ApiError && e.status === 502) {
+        setHasil("Server tidak dapat menghubungi Expo Push Service.");
+      } else if (e instanceof ApiError) {
+        setHasil(`Permintaan ditolak server (${e.message}).`);
+      } else if (e instanceof Error && e.name === "AbortError") {
+        setHasil("Waktu tunggu habis saat menghubungi server. Pastikan server berjalan.");
+      } else if (e instanceof Error) {
+        setHasil(`Tidak dapat menghubungi server: ${e.message}`);
+      } else {
+        setHasil("Terjadi kesalahan yang tidak dikenali saat mengirim notifikasi.");
+      }
     } finally {
       setKirim("idle");
+    }
+  };
+
+  const cekHasilDelivery = async () => {
+    setCekReceipt(true);
+    try {
+      const { receipts } = await cekReceiptNotifikasi(ticketIds);
+      const tertunda = receipts.filter((receipt) => receipt.status === "pending").length;
+      const gagal = receipts.filter((receipt) => receipt.status === "error");
+      if (tertunda > 0) {
+        setHasil("Receipt belum tersedia. Tunggu sekitar 15 menit lalu periksa lagi.");
+      } else if (gagal.length > 0) {
+        const alasan = gagal.map((receipt) => receipt.error ?? "APNS_DELIVERY_ERROR");
+        setHasil(`Apple menolak ${gagal.length} push: ${alasan.join(", ")}.`);
+      } else {
+        setHasil("APNs menerima push. Ini belum menjamin banner tampil di perangkat.");
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 504) {
+        setHasil("Waktu tunggu pemeriksaan receipt habis. Coba lagi.");
+      } else if (e instanceof ApiError) {
+        setHasil(`Gagal memeriksa receipt (${e.message}).`);
+      } else if (e instanceof Error) {
+        setHasil(`Tidak dapat memeriksa receipt: ${e.message}`);
+      } else {
+        setHasil("Terjadi kesalahan yang tidak dikenali saat memeriksa receipt.");
+      }
+    } finally {
+      setCekReceipt(false);
     }
   };
 
@@ -76,7 +136,7 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
       {/* SEDANG MENDAFTAR */}
       {push.status === "registering" && (
         <View style={styles.memuat}>
-          <ActivityIndicator size="large" color={C.primer} />
+          <ActivityIndicator size="large" color={colors.primer} />
           <Text style={[styles.memuatTeks, { fontSize: fs(14) }]}>
             Mendaftarkan perangkat…
           </Text>
@@ -87,8 +147,8 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
       {push.status === "registered" && push.token && (
         <View style={[styles.panel, styles.panelSukses]}>
           <View style={styles.panelHeader}>
-            <Ionicons name="checkmark-circle" size={fs(24)} color={C.hijau} />
-            <Text style={[styles.panelJudul, { fontSize: fs(17), color: C.hijau }]}>
+            <Ionicons name="checkmark-circle" size={fs(24)} color={colors.hijau} />
+            <Text style={[styles.panelJudul, { fontSize: fs(17), color: colors.hijau }]}>
               Perangkat Terdaftar
             </Text>
           </View>
@@ -110,7 +170,7 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
             accessibilityLiveRegion="polite"
             style={[
               styles.sync,
-              { fontSize: fs(13), color: push.sync === "gagal" ? C.merah : C.teksLembut },
+              { fontSize: fs(13), color: push.sync === "gagal" ? colors.merah : colors.teksLembut },
             ]}
           >
             {push.sync === "tersimpan"
@@ -133,10 +193,20 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
           {!!hasil && (
             <Text
               accessibilityLiveRegion="polite"
-              style={[styles.sync, { fontSize: fs(13), color: C.teksLembut }]}
+              style={[styles.sync, { fontSize: fs(13), color: colors.teksLembut }]}
             >
               {hasil}
             </Text>
+          )}
+          {ticketIds.length > 0 && (
+            <Tombol
+              label={cekReceipt ? "Memeriksa receipt…" : "Cek status APNs"}
+              ikon="time-outline"
+              onPress={cekHasilDelivery}
+              disabled={cekReceipt}
+              fs={fs}
+              sekunder
+            />
           )}
         </View>
       )}
@@ -191,6 +261,8 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
 /* ------------------------------- Sub komponen ------------------------------- */
 
 function Chip({ status, fs }: { status: PushState["status"]; fs: (n: number) => number }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
   const map: Record<PushState["status"], { teks: string; warna: string; latar: string }> = {
     idle: { teks: "Belum terdaftar", warna: C.teksLembut, latar: C.garis },
     registering: { teks: "Mendaftar…", warna: C.primer, latar: C.primerMuda },
@@ -223,6 +295,9 @@ function Panel({
   fs: (n: number) => number;
   children: React.ReactNode;
 }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
+
   return (
     <View style={[styles.panel, bahaya && styles.panelBahaya]}>
       <View style={styles.panelHeader}>
@@ -254,6 +329,9 @@ function Tombol({
   sekunder?: boolean;
   fs: (n: number) => number;
 }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -285,7 +363,8 @@ function Tombol({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   wadah: { paddingTop: 8, gap: 14 },
 
   baris: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -359,4 +438,5 @@ const styles = StyleSheet.create({
   tombolSekunderDitekan: { backgroundColor: C.primerMuda },
   tombolNonaktif: { opacity: 0.5 },
   tombolTeks: { fontWeight: "700" },
-});
+  });
+}

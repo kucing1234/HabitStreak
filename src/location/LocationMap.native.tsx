@@ -1,7 +1,9 @@
 import Constants from "expo-constants";
 import { AppleMaps, GoogleMaps } from "expo-maps";
+import { useMemo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
-import { C } from "../theme";
+import { type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import { RADIUS_ZONA_METERS } from "./useLocation";
 
 export type Props = {
@@ -12,6 +14,8 @@ export type Props = {
 };
 
 export default function LocationMap({ pusat, lokasi, zona, fs }: Props) {
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const mapsAndroidConfigured =
     Constants.expoConfig?.extra?.mapsAndroidConfigured === true;
 
@@ -39,7 +43,7 @@ export default function LocationMap({ pusat, lokasi, zona, fs }: Props) {
           center: zona,
           radius: RADIUS_ZONA_METERS,
           color: "rgba(79, 70, 229, 0.12)",
-          lineColor: C.primer,
+          lineColor: colors.primer,
           lineWidth: 2,
         },
       ]
@@ -72,6 +76,9 @@ export default function LocationMap({ pusat, lokasi, zona, fs }: Props) {
 }
 
 function PetaTidakTersedia({ children, fs }: { children: string; fs: (n: number) => number }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
+
   return (
     <View accessibilityRole="text" style={styles.petaInfo}>
       <Text style={[styles.petaInfoTeks, { fontSize: fs(13) }]}>{children}</Text>
@@ -79,7 +86,8 @@ function PetaTidakTersedia({ children, fs }: { children: string; fs: (n: number)
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   peta: { height: 250, width: "100%", borderRadius: 14, overflow: "hidden" },
   petaIsi: { flex: 1 },
   petaInfo: {
@@ -91,4 +99,5 @@ const styles = StyleSheet.create({
     backgroundColor: C.primerMuda,
   },
   petaInfoTeks: { color: C.teksLembut, textAlign: "center", lineHeight: 19 },
-});
+  });
+}

@@ -1,9 +1,11 @@
 // Tampilan state data API: loading, retry, error, offline, timeout, empty.
 // Success state = daftar data yang ditampilkan oleh screen (bukan komponen ini).
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { JenisError } from "../api/errors";
-import { C, MIN_TOUCH } from "../theme";
+import { MIN_TOUCH, type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 
 export type JenisState = "loading" | "retry" | "empty" | JenisError;
 
@@ -36,6 +38,9 @@ export default function StateView({
   onCobaLagi,
   fs = (n) => n,
 }: Props) {
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   if (jenis === "loading" || jenis === "retry") {
     const j = jenis === "retry" ? "Mencoba lagi…" : "Memuat data…";
     const p = jenis === "retry" ? "Mengambil data terbaru." : "Mohon tunggu sebentar.";
@@ -46,7 +51,7 @@ export default function StateView({
         accessibilityLiveRegion="polite"
         style={styles.kotak}
       >
-        <ActivityIndicator size="large" color={C.primer} />
+        <ActivityIndicator size="large" color={colors.primer} />
         <Text style={[styles.judul, { fontSize: fs(17) }]}>{j}</Text>
         <Text style={[styles.pesan, { fontSize: fs(14) }]}>{p}</Text>
       </View>
@@ -54,8 +59,8 @@ export default function StateView({
   }
 
   const kosong = jenis === "empty";
-  const warna = kosong ? C.primer : C.merah;
-  const latar = kosong ? C.primerMuda : C.merahMuda;
+  const warna = kosong ? colors.primer : colors.merah;
+  const latar = kosong ? colors.primerMuda : colors.merahMuda;
 
   return (
     <View
@@ -82,7 +87,7 @@ export default function StateView({
           accessibilityHint="Mengambil ulang data kebiasaan dari server"
           style={({ pressed }) => [
             styles.tombol,
-            { backgroundColor: pressed ? "#991b1b" : C.merah },
+            { backgroundColor: pressed ? colors.merahMuda : colors.merah },
           ]}
           onPress={onCobaLagi}
         >
@@ -94,7 +99,8 @@ export default function StateView({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   kotak: {
     alignItems: "center",
     paddingVertical: 40,
@@ -122,4 +128,5 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   tombolText: { fontWeight: "700", color: "#ffffff" },
-});
+  });
+}

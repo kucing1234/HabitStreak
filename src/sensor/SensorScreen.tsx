@@ -1,8 +1,10 @@
 // WEEK 7 — Layar Sensor: Task 01 (baca + permission), Task 02 (tampilkan
 // real-time), Task 03 (interaksi goyang). Dipasang sebagai tab di HomeScreen.
 import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { C, MIN_TOUCH, bayangan } from "../theme";
+import { MIN_TOUCH, bayangan, type TemaWarna } from "../theme";
+import { useTemaWarna } from "../state/ThemeContext";
 import SensorChart, { WARNA_SUMBU } from "./SensorChart";
 import { AMBANG_GOYANG_G, format } from "./shake";
 import { useAccelerometer } from "./useAccelerometer";
@@ -24,6 +26,8 @@ const SUMBU = [
 
 export default function SensorScreen({ lebar, fs, onKembali }: Props) {
   const s = useAccelerometer();
+  const colors = useTemaWarna();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const aktif = s.status === "aktif";
 
   return (
@@ -141,12 +145,12 @@ export default function SensorScreen({ lebar, fs, onKembali }: Props) {
             <Ionicons
               name={s.goyang ? "phone-portrait" : "radio-button-on"}
               size={fs(22)}
-              color={s.goyang ? C.merah : C.hijau}
+              color={s.goyang ? colors.merah : colors.hijau}
             />
             <Text
               style={[
                 styles.statusTeks,
-                { fontSize: fs(16), color: s.goyang ? C.merah : C.hijau },
+                { fontSize: fs(16), color: s.goyang ? colors.merah : colors.hijau },
               ]}
             >
               {s.goyang ? "Goyang Terdeteksi!" : "Siap mendeteksi…"}
@@ -202,6 +206,8 @@ export default function SensorScreen({ lebar, fs, onKembali }: Props) {
 /* ---------- komponen kecil ---------- */
 
 function Chip({ status, fs }: { status: string; fs: (n: number) => number }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
   const peta: Record<string, { teks: string; ikon: "ellipse" | "pause-circle" | "help-circle"; warna: string; latar: string }> = {
     memeriksa: { teks: "Memeriksa sensor…", ikon: "help-circle", warna: C.teksLembut, latar: C.garis },
     aktif: { teks: "Sensor Aktif", ikon: "ellipse", warna: C.hijau, latar: C.hijauMuda },
@@ -240,6 +246,9 @@ function Panel({
   fs: (n: number) => number;
   children: React.ReactNode;
 }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
+
   return (
     <View style={styles.panel}>
       <View
@@ -277,6 +286,9 @@ function Tombol({
   sekunder?: boolean;
   fs: (n: number) => number;
 }) {
+  const C = useTemaWarna();
+  const styles = createStyles(C);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -301,7 +313,8 @@ function Tombol({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(C: TemaWarna) {
+  return StyleSheet.create({
   wadah: { paddingTop: 16, paddingBottom: 24, gap: 14 },
   baris: { flexDirection: "row", alignItems: "center", gap: 12 },
   ikonKotak: {
@@ -390,4 +403,5 @@ const styles = StyleSheet.create({
   tombolUtama: { backgroundColor: C.primer },
   tombolSekunder: { backgroundColor: C.primerMuda },
   tombolTeks: { fontWeight: "700" },
-});
+  });
+}
