@@ -1,6 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import {
+  Profiler,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   Alert,
   Image,
@@ -20,6 +28,12 @@ import { useHabits } from "../hooks/useHabits";
 import { PushActions } from "../hooks/usePushRegistration";
 import LocationScreen from "../location/LocationScreen";
 import NotificationsScreen from "../notifications/NotificationsScreen";
+import type { Habit } from "../models/habit";
+import PerformanceScreen from "../performance/PerformanceScreen";
+import {
+  recordProfilerSample,
+  recordRenderCommit,
+} from "../performance/renderMetrics";
 import SensorScreen from "../sensor/SensorScreen";
 import { NotificationTarget } from "../services/notificationLink";
 import TodoScreen from "../todos/TodoScreen";
@@ -69,7 +83,7 @@ export default function HomeScreen({
   const isLarge = width >= 600;
   const isWide = isLandscape || isLarge;
   const scale = isSmall ? 0.9 : isLarge ? 1.15 : 1;
-  const fs = (n: number) => Math.round(n * scale);
+  const fs = useCallback((n: number) => Math.round(n * scale), [scale]);
   const pad = isLarge ? 32 : 20;
 
   // Ukuran gambar dihitung eksplisit agar selalu pas di layar (tidak terpotong)
@@ -112,9 +126,15 @@ export default function HomeScreen({
     useHabits();
 
   const total = habits.length;
-  const jumlah = habits.filter((h) => selesai.includes(h.id)).length;
+  const jumlah = useMemo(
+    () => habits.filter((h) => selesai.includes(h.id)).length,
+    [habits, selesai],
+  );
   const persen = total ? Math.round((jumlah / total) * 100) : 0;
-  const maxStreak = Math.max(1, ...habits.map((h) => h.streak));
+  const maxStreak = useMemo(
+    () => Math.max(1, ...habits.map((h) => h.streak)),
+    [habits],
+  );
 
   // Sprint 05: satu pintu untuk semua kondisi request API
   //   loading / retry -> error (4xx, 5xx, timeout, jaringan) / offline -> empty
@@ -133,10 +153,14 @@ export default function HomeScreen({
     <StateView jenis="empty" fs={fs} />
   ) : null;
 
-  const toggleHabit = (id: string) =>
-    setSelesai((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
+  const toggleHabit = useCallback(
+    (id: string) =>
+      setSelesai((prev) =>
+        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+      ),
+    [],
+  );
+  const clearHighlight = useCallback(() => setSorot(null), []);
 
   const konfirmasiLogout = () =>
     Alert.alert("Logout", "Apakah Anda yakin ingin keluar?", [
@@ -183,7 +207,10 @@ export default function HomeScreen({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          tab === "Sensor" || tab === "Todo" || tab === "Lokasi" ? undefined : (
+          tab === "Sensor" ||
+          tab === "Todo" ||
+          tab === "Lokasi" ||
+          tab === "Performa" ? undefined : (
             <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
@@ -193,6 +220,18 @@ export default function HomeScreen({
           )
         }
       >
+        {tab === "Performa" ? (
+          <View
+            style={[
+              styles.content,
+              { width: lebarKonten, paddingHorizontal: pad },
+            ]}
+          >
+            <PerformanceScreen fs={fs} onKembali={() => setTab("Profil")} />
+          </View>
+        ) : (
+        <Profiler id="main-content" onRender={recordProfilerSample}>
+        <ContentRenderProbe>
         {tab === "Sensor" ? (
           // WEEK 7: dipasang hanya saat tab aktif -> sensor berhenti saat pindah tab
           <View
@@ -340,6 +379,21 @@ export default function HomeScreen({
                 </Text>
               ) : null}
             </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buka monitor performa"
+              style={({ pressed }) => [
+                styles.tombolPerforma,
+                pressed && styles.tombolPerformaDitekan,
+              ]}
+              onPress={() => setTab("Performa")}
+            >
+              <Ionicons name="speedometer-outline" size={fs(19)} color={colors.primer} />
+              <Text style={[styles.tombolPerformaText, { fontSize: fs(14) }]}>
+                Performa & Memori
+              </Text>
+            </Pressable>
 
             <Pressable
               accessibilityRole="button"
@@ -511,62 +565,27 @@ export default function HomeScreen({
             </View>
 
             <View style={styles.daftar}>
-              {habits.map((h) => {
-                const done = selesai.includes(h.id);
-                return (
-                  <Pressable
-                    key={h.id}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={`${h.nama}, streak ${h.streak} hari`}
-                    accessibilityHint="Menandai kebiasaan ini selesai atau belum selesai"
-                    accessibilityState={{ checked: done }}
-                    style={[
-                      styles.item,
-                      { flexBasis: isWide ? "48%" : "100%" },
-                      done && styles.itemSelesai,
-                      sorot === h.id && styles.itemSorot,
-                    ]}
-                    onPress={() => {
-                      setSorot(null);
-                      toggleHabit(h.id);
-                    }}
-                  >
-                    <View
-                      style={[styles.ikonBulat, { backgroundColor: h.latar }]}
-                    >
-                      <Ionicons name={h.icon} size={fs(22)} color={h.warna} />
-                    </View>
-
-                    <View style={styles.itemTeks}>
-                      <Text style={[styles.itemNama, { fontSize: fs(16) }]}>
-                        {h.nama}
-                      </Text>
-                      {!!h.deskripsi && (
-                        <Text
-                          numberOfLines={2}
-                          style={[styles.itemInfo, { fontSize: fs(13) }]}
-                        >
-                          {h.deskripsi}
-                        </Text>
-                      )}
-                      <Text style={[styles.itemInfo, { fontSize: fs(13) }]}>
-                        {h.streak} hari streak ·{" "}
-                        {done ? "Selesai ✓" : "Belum selesai"}
-                      </Text>
-                    </View>
-
-                    <Ionicons
-                      name={done ? "checkmark-circle" : "ellipse-outline"}
-                      size={fs(28)}
-                      color={done ? colors.hijau : colors.ikonPasif}
-                    />
-                  </Pressable>
-                );
-              })}
+              {habits.map((h) => (
+                <HabitRow
+                  key={h.id}
+                  habit={h}
+                  done={selesai.includes(h.id)}
+                  highlighted={sorot === h.id}
+                  wide={isWide}
+                  fs={fs}
+                  colors={colors}
+                  styles={styles}
+                  onToggle={toggleHabit}
+                  onClearHighlight={clearHighlight}
+                />
+              ))}
             </View>
             </>
             )}
           </View>
+        )}
+        </ContentRenderProbe>
+        </Profiler>
         )}
       </ScrollView>
 
@@ -606,6 +625,77 @@ export default function HomeScreen({
     </SafeAreaView>
   );
 }
+
+function ContentRenderProbe({ children }: { children: React.ReactNode }) {
+  useLayoutEffect(() => {
+    recordRenderCommit();
+  });
+
+  return children;
+}
+
+const HabitRow = memo(function HabitRow({
+  habit,
+  done,
+  highlighted,
+  wide,
+  fs,
+  colors,
+  styles,
+  onToggle,
+  onClearHighlight,
+}: {
+  habit: Habit;
+  done: boolean;
+  highlighted: boolean;
+  wide: boolean;
+  fs: (n: number) => number;
+  colors: TemaWarna;
+  styles: ReturnType<typeof createStyles>;
+  onToggle: (id: string) => void;
+  onClearHighlight: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={`${habit.nama}, streak ${habit.streak} hari`}
+      accessibilityHint="Menandai kebiasaan ini selesai atau belum selesai"
+      accessibilityState={{ checked: done }}
+      style={[
+        styles.item,
+        { flexBasis: wide ? "48%" : "100%" },
+        done && styles.itemSelesai,
+        highlighted && styles.itemSorot,
+      ]}
+      onPress={() => {
+        onClearHighlight();
+        onToggle(habit.id);
+      }}
+    >
+      <View style={[styles.ikonBulat, { backgroundColor: habit.latar }]}>
+        <Ionicons name={habit.icon} size={fs(22)} color={habit.warna} />
+      </View>
+
+      <View style={styles.itemTeks}>
+        <Text style={[styles.itemNama, { fontSize: fs(16) }]}>{habit.nama}</Text>
+        {!!habit.deskripsi && (
+          <Text numberOfLines={2} style={[styles.itemInfo, { fontSize: fs(13) }]}>
+            {habit.deskripsi}
+          </Text>
+        )}
+        <Text style={[styles.itemInfo, { fontSize: fs(13) }]}>
+          {habit.streak} hari streak · {done ? "Selesai ✓" : "Belum selesai"}
+        </Text>
+      </View>
+
+      <Ionicons
+        name={done ? "checkmark-circle" : "ellipse-outline"}
+        size={fs(28)}
+        color={done ? colors.hijau : colors.ikonPasif}
+      />
+    </Pressable>
+  );
+});
 
 function createStyles(C: TemaWarna) {
   return StyleSheet.create({
@@ -810,6 +900,20 @@ function createStyles(C: TemaWarna) {
   tombolTemaAktif: { backgroundColor: C.primer, borderColor: C.primer },
   tombolTemaText: { color: C.teksLembut, fontWeight: "700" },
   tombolTemaTextAktif: { color: "#ffffff" },
+  tombolPerforma: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: MIN_TOUCH,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: C.primer,
+    backgroundColor: C.kartu,
+    marginTop: 16,
+  },
+  tombolPerformaDitekan: { backgroundColor: C.primerMuda },
+  tombolPerformaText: { fontWeight: "700", color: C.primer },
   lifecycleRow: {
     minHeight: MIN_TOUCH,
     marginTop: 14,

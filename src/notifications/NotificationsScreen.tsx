@@ -4,7 +4,7 @@
 //   Task 03: payload uji memakai { screen, id } agar tap membuka tab tujuan.
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -29,6 +29,8 @@ type Props = {
 
 export default function NotificationsScreen({ fs, push, onKembali }: Props) {
   const [salin, setSalin] = useState(false);
+  const timerSalin = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const terpasang = useRef(false);
   const [kirim, setKirim] = useState<"idle" | "mengirim">("idle");
   const [cekReceipt, setCekReceipt] = useState(false);
   const [hasil, setHasil] = useState<string>("");
@@ -36,11 +38,24 @@ export default function NotificationsScreen({ fs, push, onKembali }: Props) {
   const colors = useTemaWarna();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
+  useEffect(() => {
+    terpasang.current = true;
+    return () => {
+      terpasang.current = false;
+      if (timerSalin.current) clearTimeout(timerSalin.current);
+    };
+  }, []);
+
   const salinToken = async () => {
     if (!push.token) return;
     await Clipboard.setStringAsync(push.token);
+    if (!terpasang.current) return;
+    if (timerSalin.current) clearTimeout(timerSalin.current);
     setSalin(true);
-    setTimeout(() => setSalin(false), 1500);
+    timerSalin.current = setTimeout(() => {
+      timerSalin.current = null;
+      setSalin(false);
+    }, 1500);
   };
 
   const kirimUji = async () => {

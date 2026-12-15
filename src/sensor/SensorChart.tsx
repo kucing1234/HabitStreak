@@ -14,6 +14,11 @@ export const WARNA_SUMBU = {
 const BATAS = 20; // sumbu Y grafik: -20 .. 20 m/s²
 const GARIS = [-20, -10, 0, 10, 20];
 
+function posisiY(nilai: number, tinggi: number) {
+  const terbatas = Math.max(-BATAS, Math.min(BATAS, nilai));
+  return 6 + ((BATAS - terbatas) / (2 * BATAS)) * tinggi;
+}
+
 type Props = { riwayat: Sampel[]; lebar: number; tinggi?: number };
 
 export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
@@ -24,18 +29,22 @@ export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
   const h = tinggi - 12;
   const langkah = w / (JUMLAH_RIWAYAT - 1);
 
-  const y = (v: number) => {
-    const t = Math.max(-BATAS, Math.min(BATAS, v));
-    return 6 + ((BATAS - t) / (2 * BATAS)) * h;
-  };
-  // Sampel terbaru selalu di sisi kanan grafik
-  const titik = (sumbu: keyof Sampel) =>
-    riwayat
-      .map((s, i) => {
-        const px = kiri + w - (riwayat.length - 1 - i) * langkah;
-        return `${px.toFixed(1)},${y(s[sumbu]).toFixed(1)}`;
-      })
-      .join(" ");
+  const y = (v: number) => posisiY(v, h);
+  const titik = useMemo(() => {
+    const buatTitik = (sumbu: keyof Sampel) =>
+      riwayat
+        .map((s, i) => {
+          // Sampel terbaru selalu di sisi kanan grafik.
+          const px = kiri + w - (riwayat.length - 1 - i) * langkah;
+          return `${px.toFixed(1)},${posisiY(s[sumbu], h).toFixed(1)}`;
+        })
+        .join(" ");
+    return {
+      x: buatTitik("x"),
+      y: buatTitik("y"),
+      z: buatTitik("z"),
+    };
+  }, [h, kiri, langkah, riwayat, w]);
 
   const t = riwayat[riwayat.length - 1];
   const label = t
@@ -73,7 +82,7 @@ export default function SensorChart({ riwayat, lebar, tinggi = 170 }: Props) {
             (["x", "y", "z"] as const).map((k) => (
               <Polyline
                 key={k}
-                points={titik(k)}
+                  points={titik[k]}
                 fill="none"
                 stroke={WARNA_SUMBU[k].teks}
                 strokeWidth={2.5}

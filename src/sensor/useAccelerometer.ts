@@ -60,10 +60,12 @@ export function useAccelerometer() {
         );
       }
 
-      // Task 02: simpan untuk kartu nilai + grafik
-      riwayatRef.current = tambahRiwayat(riwayatRef.current, nilai);
-      setTerakhir(nilai);
-      setRiwayat(riwayatRef.current);
+      // Sensor tetap diproses tiap 100 ms; UI dan grafik hanya diperbarui 5x/detik.
+      if (hitung.current % 2 === 0) {
+        riwayatRef.current = tambahRiwayat(riwayatRef.current, nilai);
+        setTerakhir(nilai);
+        setRiwayat(riwayatRef.current);
+      }
 
       // Task 03: threshold -> getaran + status UI
       if (adalahGoyangan(mentah)) {
@@ -76,6 +78,7 @@ export function useAccelerometer() {
         }
         if (timerGoyang.current) clearTimeout(timerGoyang.current);
         timerGoyang.current = setTimeout(() => {
+          timerGoyang.current = null;
           goyangRef.current = false;
           setGoyang(false);
         }, TAHAN_GOYANG_MS);
@@ -86,6 +89,12 @@ export function useAccelerometer() {
 
   const jeda = useCallback(() => {
     hentikan();
+    if (timerGoyang.current) {
+      clearTimeout(timerGoyang.current);
+      timerGoyang.current = null;
+    }
+    goyangRef.current = false;
+    setGoyang(false);
     setStatus("dijeda");
   }, [hentikan]);
 

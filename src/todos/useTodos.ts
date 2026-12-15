@@ -18,12 +18,21 @@ export function useTodos() {
   const [percobaan, setPercobaan] = useState(0); // naik 1 = ambil ulang
   const [menambah, setMenambah] = useState(false);
   const [sibuk, setSibuk] = useState<string[]>([]); // kunci todo yang sedang di-PATCH
+  const requests = useRef(new Set<AbortController>());
 
   // "awal"    = memuat data pertama / "Coba Lagi" -> gagal = tampilkan StateView error
   // "refresh" = tombol Refresh (daftar lama sudah tampil) -> gagal = Alert saja
   const mode = useRef<"awal" | "refresh">("awal");
 
   const gagal = (info: InfoError) => Alert.alert(info.judul, info.pesan);
+
+  useEffect(
+    () => () => {
+      requests.current.forEach((request) => request.abort());
+      requests.current.clear();
+    },
+    [],
+  );
 
   // 1) GET saat komponen dimuat (dan setiap `percobaan` berubah).
   //    Fungsi async dideklarasikan DI DALAM useEffect (callback-nya tidak boleh async).
@@ -79,37 +88,47 @@ export function useTodos() {
   /** 3) POST: kirim tugas baru, lalu tampilkan di daftar. Mengembalikan true jika berhasil. */
   const tambah = async (judul: string): Promise<boolean> => {
     if (menambah) return false;
+    const request = new AbortController();
+    requests.current.add(request);
     setMenambah(true);
     try {
-      const baru = await addTodo(judul);
+      const baru = await addTodo(judul, request.signal);
+      if (request.signal.aborted) return false;
       // Server simulasi tidak menyimpan data, jadi item dari respons POST
       // ditaruh langsung di daftar (bukan GET ulang yang akan menghilangkannya).
       setTodos((prev) => [baru, ...prev]);
       return true;
     } catch (e) {
-      gagal(await klasifikasiError(e));
+      if (!request.signal.aborted) gagal(await klasifikasiError(e));
       return false;
     } finally {
-      setMenambah(false);
+      requests.current.delete(request);
+      if (!request.signal.aborted) setMenambah(false);
     }
   };
 
   /** 4) PATCH: ubah status selesai/belum lewat server. */
   const ubahStatus = async (todo: Todo) => {
     if (sibuk.includes(todo.kunci)) return;
+    const request = new AbortController();
+    requests.current.add(request);
     setSibuk((p) => [...p, todo.kunci]);
     try {
       const nilai = !todo.selesai;
       // Tugas buatan lokal tidak ada di server simulasi (PATCH /todos/201 ditolak),
       // jadi statusnya diubah di aplikasi saja.
-      const hasil = todo.lokal ? nilai : await patchTodo(todo.id, nilai);
+      const hasil = todo.lokal
+        ? nilai
+        : await patchTodo(todo.id, nilai, request.signal);
+      if (request.signal.aborted) return;
       setTodos((prev) =>
         prev.map((t) => (t.kunci === todo.kunci ? { ...t, selesai: hasil } : t)),
       );
     } catch (e) {
-      gagal(await klasifikasiError(e)); // status tidak berubah
+      if (!request.signal.aborted) gagal(await klasifikasiError(e)); // status tidak berubah
     } finally {
-      setSibuk((p) => p.filter((k) => k !== todo.kunci));
+      requests.current.delete(request);
+      if (!request.signal.aborted) setSibuk((p) => p.filter((k) => k !== todo.kunci));
     }
   };
 

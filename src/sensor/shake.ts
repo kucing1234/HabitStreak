@@ -13,7 +13,7 @@ export const AMBANG_GOYANG_G = 1.5;
 /** Status "Goyang Terdeteksi" bertahan sebentar agar sempat terbaca di UI. */
 export const TAHAN_GOYANG_MS = 1500;
 
-/** Jumlah sampel yang disimpan untuk grafik (≈ 4 detik). */
+/** Jumlah sampel yang disimpan untuk grafik (≈ 8 detik setelah UI di-throttle ke 5 Hz). */
 export const JUMLAH_RIWAYAT = 40;
 
 export type Sampel = { x: number; y: number; z: number };
