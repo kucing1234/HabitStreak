@@ -7,7 +7,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hafidzru.habitstreak",
+      "buildNumber": "1",
+      "deploymentTarget": "17.0",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -28,7 +34,7 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-status-bar", 
+      "expo-status-bar",
       [
         "expo-sensors",
         {
@@ -53,9 +59,11 @@
     "extra": {
       "mapsAndroidConfigured": false,
       "eas": {
-        "projectId": "e1aca47b-5fd9-4249-be17-e3fc196928e6"
-      }
+        "projectId": "0e6162c3-e287-4469-88c2-aa238bce6984"
+      },
+      "appEnvironment": "development",
+      "debugMode": true
     },
-    "owner": "hafidzru"
+    "owner": "hafidzrus-team"
   }
 }
